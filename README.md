@@ -7,7 +7,7 @@ doesn't need to know it in advance.
 All plugins speak the **GlazeLauncher plugin protocol**, version 1:
 [`docs/plugins.md` in glazewm-additions](https://github.com/mihaelfi/glazewm-additions/blob/main/docs/plugins.md).
 That document is the contract; each plugin here follows it. Each plugin can be switched on and off in the launcher's
-Settings › Search.
+Settings › Search. The plugins need a GlazeLauncher with the plugin host (glazewm-additions from December 2026 on).
 
 | Folder | Plugin | What it adds |
 |---|---|---|
