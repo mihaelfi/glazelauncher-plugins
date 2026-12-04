@@ -147,6 +147,8 @@ export class PluginConnection {
       const hadSession = wasReady || this._ready;
       this._ready = false;
       this._enabled = false;
+      // After stop() (the extension is shutting down) nothing is reported: the log and handlers may be gone.
+      if (this.stopped) return;
       if (hadSession) {
         this.log('disconnected');
         this.delay = this.minDelay;

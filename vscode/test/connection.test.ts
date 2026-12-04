@@ -203,6 +203,21 @@ test('backs off 1 s doubling to 30 s while the launcher is not running', async (
   assert.equal(logs.length, 1, 'a missing launcher is logged once');
 });
 
+test('stop() ends quietly: no close report and no log after it', async () => {
+  const host = new FakeHost(pipeName());
+  await host.listen();
+  cleanup.push(() => host.close());
+  const logs: string[] = [];
+  const { connection, events } = await connected(host, { log: (m) => logs.push(m) });
+  await waitFor(() => connection.active);
+  const logged = logs.length;
+  connection.stop();
+  await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(events, ['ready:true']);
+  assert.equal(logs.length, logged);
+  assert.equal(host.sockets.length, 1, 'no reconnect');
+});
+
 test('a refused declaration disconnects and keeps backing off', async () => {
   const host = new FakeHost(pipeName());
   host.autoReply = (m) => ({ jsonrpc: '2.0', id: m.id, error: { code: -32602, message: 'Invalid declaration', data: { problems: ['bad'] } } });

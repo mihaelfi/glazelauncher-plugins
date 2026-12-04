@@ -10,12 +10,16 @@ import {
 let output: vscode.OutputChannel | undefined;
 
 function log(message: string): void {
-  output?.appendLine(`${new Date().toISOString()} ${message}`);
+  try {
+    output?.appendLine(`${new Date().toISOString()} ${message}`);
+  } catch {
+    // The channel is already closed while the extension host shuts down.
+  }
 }
 
 export function activate(context: vscode.ExtensionContext): void {
   output = vscode.window.createOutputChannel('GlazeLauncher');
-  context.subscriptions.push(output);
+  context.subscriptions.push({ dispose: () => { output?.dispose(); output = undefined; } });
   context.subscriptions.push(vscode.commands.registerCommand('glazelauncher.showLog', () => output?.show()));
   if (process.platform !== 'win32') {
     log('GlazeLauncher runs on Windows only; nothing to do here');

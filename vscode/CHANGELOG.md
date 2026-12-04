@@ -5,6 +5,8 @@
 - Window references also carry `titleSegment` and `titleSeparator`, so a launcher that supports them doesn't confuse
   windows whose folder names share a suffix (`app` and `my-app`). Older launchers keep using `titleContains`.
 - Paths are shown with an upper-case drive letter.
+- Works in Restricted Mode (untrusted folders) and virtual workspaces: it only reads tabs and the recent list.
+- No error in the extension host log when a window closes while connected.
 
 ## 0.1.0
 
