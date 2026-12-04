@@ -71,18 +71,49 @@ export function declaration(options: DeclarationOptions): Record<string, unknown
 export interface WindowRef {
   process: string;
   titleContains: string;
+  titleSegment?: string;
+  titleSeparator?: string;
 }
 
 /**
  * VS Code's default title is `<editor> - <folder> - <profile> - Visual Studio Code`, or `<folder> - Visual Studio Code`
- * with no editor open, so `<folder> - ` names the window in both cases (and `foo - ` doesn't match a `foobar` window).
+ * with no editor open, so the folder name is always one whole `separator`-delimited part of the title.
+ * `titleSegment` asks the launcher to match that whole part, so `app` doesn't match a `my-app` window. Launchers that
+ * don't know the field ignore it and use `titleContains` (`<folder> - `), which the window always contains.
+ * A template that only embeds the folder in a larger part (`[${rootName}]`) gets `titleContains` only.
  * A window with no folder, or a custom `window.title` without the folder name, can't be told apart: no reference.
  */
 export function windowRef(processName: string, workspaceName: string | undefined, titleTemplate: string, separator: string): WindowRef | undefined {
   if (!workspaceName || !processName) return undefined;
-  if (titleTemplate.includes('${rootName}${separator}')) return { process: processName, titleContains: workspaceName + separator };
-  if (titleTemplate.includes('${rootName}')) return { process: processName, titleContains: workspaceName };
-  return undefined;
+  // `${rootNameShort}` is the same name as `${rootName}` for local folders (it drops a remote suffix).
+  titleTemplate = titleTemplate.split('${rootNameShort}').join('${rootName}');
+  if (!titleTemplate.includes('${rootName}')) return undefined;
+  const wholePart = separator.length > 0 && titleTemplate.split('${separator}').some((part) => part.trim() === '${rootName}');
+  if (!wholePart) return { process: processName, titleContains: workspaceName };
+  const ref: WindowRef = {
+    process: processName,
+    titleContains: titleTemplate.includes('${rootName}${separator}') ? workspaceName + separator : workspaceName,
+  };
+  if (workspaceName.trim() && separator.length <= 16) {
+    ref.titleSegment = workspaceName.trim();
+    ref.titleSeparator = separator;
+  }
+  return ref;
+}
+
+/**
+ * How the launcher matches a reference's title fields (protocol: Window references): `titleContains` as a substring,
+ * `titleSegment` as a whole `titleSeparator`-delimited part, both ignoring case. Kept here to test the references.
+ */
+export function titleMatches(title: string, ref: Pick<WindowRef, 'titleContains' | 'titleSegment' | 'titleSeparator'>): boolean {
+  const lower = title.toLowerCase();
+  if (ref.titleContains && !lower.includes(ref.titleContains.toLowerCase())) return false;
+  const segment = ref.titleSegment?.trim().toLowerCase();
+  if (segment) {
+    const separator = ref.titleSeparator && ref.titleSeparator.length <= 16 ? ref.titleSeparator : ' - ';
+    if (!title.split(separator).some((part) => part.trim().toLowerCase() === segment)) return false;
+  }
+  return true;
 }
 
 // ---- Tabs ----

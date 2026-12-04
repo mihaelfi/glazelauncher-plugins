@@ -29,12 +29,22 @@ It has no runtime dependencies: only Node's `net` module and the VS Code API.
   shows each recent folder once (the recent search is `shared`).
 - Tabs are **pushed**: after connecting and after tab changes, coalesced to one message per 150 ms, and only when the list
   actually changed. The recent list is pushed when the launcher opens (`refreshOnOpen`) and when the window gets focus.
-- Each tab carries a window reference `{ "process": "Code.exe", "titleContains": "<folder> - " }`, which gives its row the
-  window's workspace chip and lets the launcher focus the right window. This relies on VS Code's window title containing
-  the folder name followed by the title separator (the default `window.title` does). With a custom `window.title`
-  without `${rootName}`, or in a window with no folder, tabs carry no window reference: Focus tab still activates the tab
-  inside VS Code, but the launcher can't bring the window forward. Two windows whose folder names end the same way
-  (`app` and `my-app`) can be confused; rename one if that matters.
+- Each tab carries a window reference, which gives its row the window's workspace chip and lets the launcher focus
+  the right window:
+
+  ```json
+  { "process": "Code.exe", "titleContains": "app - ", "titleSegment": "app", "titleSeparator": " - " }
+  ```
+
+  VS Code's title (`window.title`, by default `<editor> - <folder> - Visual Studio Code`) has the folder name as one
+  whole part between separators, with or without an editor open. `titleSegment` asks the launcher to match that whole
+  part, so a window on `app` isn't confused with one on `my-app`. A launcher that doesn't know `titleSegment` (protocol
+  additions before it) uses `titleContains` alone, which matches by substring and can confuse those two.
+  - A custom `window.title` that puts the folder inside a larger part (`[${rootName}]`) gets `titleContains` only.
+  - A `window.title` without `${rootName}`, or a window with no folder, gets no reference: Focus tab still activates the
+    tab inside VS Code, but the launcher can't bring the window forward.
+  - Still ambiguous: two windows on folders with the same name (`C:\a\app` and `C:\b\app`), or a window whose active
+    editor is called exactly like another window's folder.
 - **When the launcher isn't running** the extension retries quietly: after 1 s, doubling to 30 s, and from 1 s again
   after a connection ends. It never shows a notification; what it does is in the *GlazeLauncher* output channel
   (command **GlazeLauncher: Show log**).
@@ -69,30 +79,21 @@ commit it.
 
 ## Install
 
-### From a .vsix (recommended)
+### From a .vsix
 
 ```powershell
 cd vscode
 npm install
-npx @vscode/vsce package          # builds glazelauncher-0.1.0.vsix (runs tsc through vscode:prepublish)
-code --install-extension glazelauncher-0.1.0.vsix
+npx @vscode/vsce package          # builds glazelauncher-<version>.vsix (runs tsc through vscode:prepublish)
+code --install-extension (Get-Item glazelauncher-*.vsix).FullName --force
 ```
 
 Then reload each open VS Code window (**Developer: Reload Window**), or restart VS Code.
 
-### Without vsce
-
-Build with `npm run build`, then copy the extension into VS Code's extensions folder under the name
-`<publisher>.<name>-<version>`:
-
-```powershell
-$target = "$env:USERPROFILE\.vscode\extensions\mihaelfi.glazelauncher-0.1.0"
-New-Item -ItemType Directory -Force "$target\out\src" | Out-Null
-Copy-Item package.json, README.md, CHANGELOG.md, LICENSE $target
-Copy-Item out\src\*.js "$target\out\src"
-```
-
-and restart VS Code. If VS Code doesn't list it under Extensions, package a .vsix as above instead.
+Copying the folder into `%USERPROFILE%\.vscode\extensions\` by hand isn't enough: current VS Code versions only load
+extensions registered in that folder's `extensions.json`, which `--install-extension` writes. Without `vsce`, a .vsix
+can be built as a plain zip of `extension.vsixmanifest`, `[Content_Types].xml` and `extension/` (the files `vsce`
+would include: `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE.txt`, `out/src/*.js`).
 
 ### Checking it
 

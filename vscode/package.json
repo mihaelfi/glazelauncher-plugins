@@ -2,7 +2,7 @@
   "name": "glazelauncher",
   "displayName": "GlazeLauncher",
   "description": "Search open VS Code tabs and recent folders from GlazeLauncher.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "mihaelfi",
   "license": "MIT",
   "repository": {

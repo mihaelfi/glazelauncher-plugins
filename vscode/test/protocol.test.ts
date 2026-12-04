@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  MAX_ITEMS, RecentEntry, TabInfo, Timers, debounce, declaration, displayPath, recentItems, tabId, tabItem, tabItems, windowRef,
+  MAX_ITEMS, RecentEntry, TabInfo, Timers, debounce, declaration, displayPath, recentItems, tabId, tabItem, tabItems, titleMatches, windowRef,
 } from '../src/protocol';
 
 const idRule = /^[a-z][a-z0-9.-]{1,63}$/;
@@ -50,10 +50,51 @@ test('declaration leaves out what it does not know', () => {
 
 test('window reference names the folder with the title separator', () => {
   const def = '${dirty}${activeEditorShort}${separator}${rootName}${separator}${profileName}${separator}${appName}';
-  assert.deepEqual(windowRef('Code.exe', 'app', def, ' - '), { process: 'Code.exe', titleContains: 'app - ' });
-  assert.deepEqual(windowRef('Code.exe', 'app', '${rootName}', ' - '), { process: 'Code.exe', titleContains: 'app' });
+  assert.deepEqual(windowRef('Code.exe', 'app', def, ' - '),
+    { process: 'Code.exe', titleContains: 'app - ', titleSegment: 'app', titleSeparator: ' - ' });
+  assert.deepEqual(windowRef('Code.exe', 'app', '${rootName}', ' - '),
+    { process: 'Code.exe', titleContains: 'app', titleSegment: 'app', titleSeparator: ' - ' });
+  assert.deepEqual(windowRef('Code.exe', 'app', '${activeEditorShort}${separator}${rootNameShort}', ' | '),
+    { process: 'Code.exe', titleContains: 'app', titleSegment: 'app', titleSeparator: ' | ' });
   assert.equal(windowRef('Code.exe', 'app', '${activeEditorShort}', ' - '), undefined);
   assert.equal(windowRef('Code.exe', undefined, def, ' - '), undefined);
+});
+
+test('a folder embedded in a larger title part gets no segment', () => {
+  assert.deepEqual(windowRef('Code.exe', 'app', '[${rootName}]${separator}${appName}', ' - '), { process: 'Code.exe', titleContains: 'app' });
+  assert.deepEqual(windowRef('Code.exe', 'app', '${rootName}', ''), { process: 'Code.exe', titleContains: 'app' });
+});
+
+test('segment references tell apart folders that share a suffix', () => {
+  const def = '${dirty}${activeEditorShort}${separator}${rootName}${separator}${profileName}${separator}${appName}';
+  const cases: [string, string, string][] = [
+    // [separator, title of the "app" window, title of the "my-app" window]
+    [' - ', 'main.ts - app - Visual Studio Code', 'main.ts - my-app - Visual Studio Code'],
+    [' - ', 'app - Visual Studio Code', 'my-app - Visual Studio Code'],
+    [' - ', '● main.ts - app - Visual Studio Code', '● main.ts - my-app - Visual Studio Code'],
+    [' - ', 'a.ts - app - Work - Visual Studio Code', 'a.ts - my-app - Work - Visual Studio Code'],
+    [' | ', 'main.ts | app | Visual Studio Code', 'main.ts | my-app | Visual Studio Code'],
+    [' | ', 'app | Visual Studio Code', 'my-app | Visual Studio Code'],
+  ];
+  for (const [separator, appTitle, myAppTitle] of cases) {
+    const app = windowRef('Code.exe', 'app', def, separator)!;
+    const myApp = windowRef('Code.exe', 'my-app', def, separator)!;
+    assert.ok(titleMatches(appTitle, app), appTitle);
+    assert.ok(!titleMatches(myAppTitle, app), `app must not match ${myAppTitle}`);
+    assert.ok(titleMatches(myAppTitle, myApp), myAppTitle);
+    assert.ok(!titleMatches(appTitle, myApp), `my-app must not match ${appTitle}`);
+    // A launcher without titleSegment still finds the window itself (the old behaviour).
+    assert.ok(titleMatches(appTitle, { titleContains: app.titleContains }), appTitle);
+    assert.ok(titleMatches(myAppTitle, { titleContains: myApp.titleContains }), myAppTitle);
+  }
+  // Which is why the segment is needed: the substring alone is ambiguous.
+  assert.ok(titleMatches('main.ts - my-app - Visual Studio Code', { titleContains: 'app - ' }));
+});
+
+test('segment matching ignores case and an empty segment', () => {
+  assert.ok(titleMatches('main.ts - App - Visual Studio Code', { titleContains: 'app - ', titleSegment: 'APP', titleSeparator: ' - ' }));
+  assert.ok(titleMatches('anything', { titleContains: '', titleSegment: '  ' }));
+  assert.ok(titleMatches('a - app - b', { titleContains: '', titleSegment: 'app' }), 'default separator');
 });
 
 const fileTab: TabInfo = {
