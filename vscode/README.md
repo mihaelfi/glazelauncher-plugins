@@ -65,7 +65,7 @@ Needs Node.js 22 or later (for `node --test` with a glob).
 
 ```powershell
 cd vscode
-npm install
+npm ci
 npm test        # compiles with tsc, then runs the node:test tests in out/test
 ```
 
@@ -74,8 +74,7 @@ the debounce, and the pipe client against a stand-in launcher host on a test pip
 requests and errors, `setEnabled`, `exit`, reconnecting, and the back-off timings).
 
 The development dependencies (`typescript`, `@types/vscode`, `@types/node`) are pinned to exact versions.
-`package-lock.json` isn't committed yet: create it with `npm install` on a PC with access to the public npm registry and
-commit it.
+`npm ci` installs them from the committed `package-lock.json`.
 
 ## Install
 
@@ -83,7 +82,7 @@ commit it.
 
 ```powershell
 cd vscode
-npm install
+npm ci
 npx @vscode/vsce package          # builds glazelauncher-<version>.vsix (runs tsc through vscode:prepublish)
 code --install-extension (Get-Item glazelauncher-*.vsix).FullName --force
 ```
