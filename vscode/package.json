@@ -1,0 +1,45 @@
+{
+  "name": "glazelauncher",
+  "displayName": "GlazeLauncher",
+  "description": "Search open VS Code tabs and recent folders from GlazeLauncher.",
+  "version": "0.1.0",
+  "publisher": "mihaelfi",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mihaelfi/glazelauncher-plugins.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/src/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "glazelauncher.showLog",
+        "title": "GlazeLauncher: Show log"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "watch": "tsc -p . --watch",
+    "test": "tsc -p . && node --test \"out/test/*.test.js\"",
+    "vscode:prepublish": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "@types/vscode": "1.80.0",
+    "typescript": "5.9.3"
+  }
+}

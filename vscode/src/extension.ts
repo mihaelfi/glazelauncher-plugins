@@ -1,0 +1,308 @@
+// The VS Code side: reads tabs and the recent list, pushes them to the launcher, and runs the plugin's actions.
+import * as path from 'path';
+import * as vscode from 'vscode';
+import { PluginConnection, RpcError } from './connection';
+import {
+  ErrorCodes, RECENT_SEARCH, RecentEntry, TABS_SEARCH, TabInfo, TabKind,
+  debounce, declaration, displayPath, recentItems, tabId, tabItems, windowRef,
+} from './protocol';
+
+let output: vscode.OutputChannel | undefined;
+
+function log(message: string): void {
+  output?.appendLine(`${new Date().toISOString()} ${message}`);
+}
+
+export function activate(context: vscode.ExtensionContext): void {
+  output = vscode.window.createOutputChannel('GlazeLauncher');
+  context.subscriptions.push(output);
+  context.subscriptions.push(vscode.commands.registerCommand('glazelauncher.showLog', () => output?.show()));
+  if (process.platform !== 'win32') {
+    log('GlazeLauncher runs on Windows only; nothing to do here');
+    return;
+  }
+  const plugin = new LauncherPlugin(String(context.extension.packageJSON.version ?? '0.0.0'));
+  context.subscriptions.push(plugin);
+  plugin.start();
+}
+
+export function deactivate(): void {}
+
+const focusGroupCommands = [
+  'workbench.action.focusFirstEditorGroup', 'workbench.action.focusSecondEditorGroup',
+  'workbench.action.focusThirdEditorGroup', 'workbench.action.focusFourthEditorGroup',
+  'workbench.action.focusFifthEditorGroup', 'workbench.action.focusSixthEditorGroup',
+  'workbench.action.focusSeventhEditorGroup', 'workbench.action.focusEighthEditorGroup',
+];
+
+class LauncherPlugin implements vscode.Disposable {
+  private readonly connection: PluginConnection;
+  private watchers: vscode.Disposable[] = [];
+  private lastPushed = new Map<string, string>();
+  private readonly pushTabsSoon = debounce(() => this.pushTabs(), 150);
+  private readonly pushRecentSoon = debounce(() => void this.pushRecent(), 500);
+  private readonly processName = path.win32.basename(process.execPath).toLowerCase().endsWith('.exe')
+    ? path.win32.basename(process.execPath)
+    : 'Code.exe';
+
+  constructor(private readonly version: string) {
+    this.connection = new PluginConnection({
+      declaration: () => declaration({
+        version: this.version,
+        iconPath: process.execPath.toLowerCase().endsWith('.exe') ? process.execPath : undefined,
+        instance: vscode.workspace.name,
+        // The extension host's parent is VS Code's main process, which owns the windows.
+        pid: process.ppid,
+      }),
+      log,
+      handlers: {
+        onReady: (enabled) => {
+          this.lastPushed.clear();
+          if (enabled) this.startWatching();
+        },
+        onEnabledChanged: (enabled) => {
+          if (enabled) {
+            this.lastPushed.clear();
+            this.startWatching();
+          } else {
+            this.stopWatching();
+          }
+        },
+        onClosed: () => this.stopWatching(),
+        onRequest: (method, params) => this.onRequest(method, params),
+        onNotification: (method, params) => {
+          if (method === 'refresh' && this.connection.active) {
+            const searches: unknown[] = Array.isArray(params?.searches) ? params.searches : [];
+            if (searches.includes(RECENT_SEARCH)) void this.pushRecent();
+            if (searches.includes(TABS_SEARCH)) this.pushTabs();
+          }
+        },
+      },
+    });
+  }
+
+  start(): void {
+    this.connection.start();
+  }
+
+  dispose(): void {
+    this.stopWatching();
+    this.connection.stop();
+  }
+
+  private startWatching(): void {
+    this.stopWatching();
+    this.watchers.push(
+      vscode.window.tabGroups.onDidChangeTabs(() => this.pushTabsSoon()),
+      vscode.window.tabGroups.onDidChangeTabGroups(() => this.pushTabsSoon()),
+      vscode.workspace.onDidChangeWorkspaceFolders(() => this.pushTabsSoon()),
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration('window.title') || e.affectsConfiguration('window.titleSeparator')) this.pushTabsSoon();
+      }),
+      vscode.window.onDidChangeWindowState((state) => {
+        if (state.focused) this.pushRecentSoon();
+      }),
+    );
+    this.pushTabs();
+    void this.pushRecent();
+  }
+
+  private stopWatching(): void {
+    this.pushTabsSoon.cancel();
+    this.pushRecentSoon.cancel();
+    for (const watcher of this.watchers) watcher.dispose();
+    this.watchers = [];
+  }
+
+  private push(search: string, items: Record<string, unknown>[]): void {
+    if (!this.connection.active) return;
+    const json = JSON.stringify(items);
+    if (this.lastPushed.get(search) === json) return;
+    if (this.connection.notify('results/set', { search, items })) this.lastPushed.set(search, json);
+  }
+
+  // ---- Tabs ----
+
+  private pushTabs(): void {
+    if (!this.connection.active) return;
+    try {
+      const groups = vscode.window.tabGroups.all;
+      const tabs = groups.flatMap((group) => group.tabs.map((tab, index) => this.tabInfo(tab, group, index)));
+      this.push(TABS_SEARCH, tabItems(tabs, { window: this.windowRef(), groupCount: groups.length }));
+    } catch (error) {
+      log(`reading tabs failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  private windowRef() {
+    const config = vscode.workspace.getConfiguration('window');
+    return windowRef(
+      this.processName,
+      vscode.workspace.name,
+      config.get<string>('title') ?? '${rootName}${separator}',
+      config.get<string>('titleSeparator') ?? ' - ',
+    );
+  }
+
+  private tabInfo(tab: vscode.Tab, group: vscode.TabGroup, index: number): TabInfo {
+    const input = tab.input;
+    let kind: TabKind = 'other';
+    let uri: vscode.Uri | undefined;
+    if (input instanceof vscode.TabInputText) [kind, uri] = ['text', input.uri];
+    else if (input instanceof vscode.TabInputTextDiff) [kind, uri] = ['diff', input.modified];
+    else if (input instanceof vscode.TabInputNotebook) [kind, uri] = ['notebook', input.uri];
+    else if (input instanceof vscode.TabInputNotebookDiff) [kind, uri] = ['diff', input.modified];
+    else if (input instanceof vscode.TabInputCustom) [kind, uri] = ['custom', input.uri];
+    else if (input instanceof vscode.TabInputWebview) kind = 'webview';
+    else if (input instanceof vscode.TabInputTerminal) kind = 'terminal';
+
+    const info: TabInfo = {
+      group: group.viewColumn,
+      index,
+      label: tab.label,
+      kind,
+      isDirty: tab.isDirty,
+      isActive: tab.isActive,
+      groupIsActive: group.isActive,
+    };
+    if (uri) {
+      info.uri = uri.toString();
+      info.scheme = uri.scheme;
+      if (uri.scheme === 'file') {
+        info.fsPath = displayPath(uri.fsPath);
+        info.folder = displayFolder(info.fsPath);
+      }
+    }
+    return info;
+  }
+
+  private findTab(id: string): { tab: vscode.Tab; group: vscode.TabGroup; index: number } | undefined {
+    for (const group of vscode.window.tabGroups.all) {
+      for (let index = 0; index < group.tabs.length; index++) {
+        const tab = group.tabs[index];
+        if (tabId(this.tabInfo(tab, group, index)) === id) return { tab, group, index };
+      }
+    }
+    return undefined;
+  }
+
+  private async focusTab(tab: vscode.Tab, group: vscode.TabGroup, index: number): Promise<void> {
+    const input = tab.input;
+    const options = { viewColumn: group.viewColumn, preserveFocus: false };
+    if (input instanceof vscode.TabInputText) {
+      await vscode.window.showTextDocument(input.uri, { ...options, preview: tab.isPreview });
+    } else if (input instanceof vscode.TabInputTextDiff) {
+      await vscode.commands.executeCommand('vscode.diff', input.original, input.modified, tab.label, { ...options, preview: tab.isPreview });
+    } else if (input instanceof vscode.TabInputNotebook) {
+      const document = await vscode.workspace.openNotebookDocument(input.uri);
+      await vscode.window.showNotebookDocument(document, options);
+    } else if (input instanceof vscode.TabInputCustom) {
+      await vscode.commands.executeCommand('vscode.openWith', input.uri, input.viewType, options);
+    } else {
+      const focusGroup = focusGroupCommands[group.viewColumn - 1];
+      if (focusGroup) await vscode.commands.executeCommand(focusGroup);
+      await vscode.commands.executeCommand('workbench.action.openEditorAtIndex', index);
+    }
+  }
+
+  // ---- Recent folders ----
+
+  private async pushRecent(): Promise<void> {
+    if (!this.connection.active) return;
+    let entries: RecentEntry[] = [];
+    try {
+      entries = readRecent(await vscode.commands.executeCommand('_workbench.getRecentlyOpened'));
+    } catch (error) {
+      log(`reading the recent list failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    this.push(RECENT_SEARCH, recentItems(entries));
+  }
+
+  // ---- Requests from the launcher ----
+
+  private async onRequest(method: string, params: any): Promise<unknown> {
+    if (method === 'search') throw new RpcError(ErrorCodes.invalidParams, 'This plugin only has push searches');
+    if (method !== 'invoke') throw new RpcError(ErrorCodes.methodNotFound, 'Method not found');
+    const search = params?.search;
+    const action = params?.action;
+    const item = params?.item ?? {};
+
+    if (search === TABS_SEARCH && (action === 'focus' || action === 'close')) {
+      const found = this.findTab(String(item.id));
+      if (!found) {
+        this.pushTabsSoon();
+        throw new RpcError(ErrorCodes.itemGone, 'The tab was closed');
+      }
+      if (action === 'focus') {
+        await this.focusTab(found.tab, found.group, found.index);
+      } else {
+        if (found.tab.isDirty) throw new RpcError(ErrorCodes.notNow, 'The tab has unsaved changes; close it in VS Code');
+        await vscode.window.tabGroups.close(found.tab, true);
+        this.pushTabs();
+      }
+      return {};
+    }
+
+    if (search === RECENT_SEARCH && action === 'open') {
+      const uri = typeof item.data?.uri === 'string'
+        ? vscode.Uri.parse(item.data.uri)
+        : typeof item.path === 'string' ? vscode.Uri.file(item.path) : undefined;
+      if (!uri) throw new RpcError(ErrorCodes.itemGone, 'The folder is no longer in the recent list');
+      // A window that already has it open is focused instead of opening another.
+      await vscode.commands.executeCommand('vscode.openFolder', uri, { forceNewWindow: true });
+      return {};
+    }
+
+    throw new RpcError(ErrorCodes.invalidParams, `Unknown action ${String(action)}`);
+  }
+}
+
+/** The tab's folder relative to its workspace folder (`src\app`), the workspace folder's name at its root, or the full folder. */
+function displayFolder(fsPath: string): string {
+  const dir = path.win32.dirname(fsPath);
+  const folders = vscode.workspace.workspaceFolders ?? [];
+  for (const folder of folders) {
+    if (folder.uri.scheme !== 'file') continue;
+    const root = folder.uri.fsPath.replace(/[\\/]+$/, '');
+    const lowerDir = dir.toLowerCase();
+    const lowerRoot = root.toLowerCase();
+    if (lowerDir === lowerRoot) return folder.name;
+    if (lowerDir.startsWith(lowerRoot + '\\')) {
+      const relative = dir.slice(root.length + 1);
+      return folders.length > 1 ? `${folder.name}\\${relative}` : relative;
+    }
+  }
+  return dir;
+}
+
+function toUri(value: any): vscode.Uri | undefined {
+  if (!value) return undefined;
+  if (value instanceof vscode.Uri) return value;
+  if (typeof value === 'object' && typeof value.scheme === 'string') {
+    return vscode.Uri.from({ scheme: value.scheme, authority: value.authority, path: value.path, query: value.query, fragment: value.fragment });
+  }
+  return undefined;
+}
+
+/** Folders and `.code-workspace` files from `_workbench.getRecentlyOpened` (an internal but long-stable command). */
+function readRecent(recent: any): RecentEntry[] {
+  const entries: RecentEntry[] = [];
+  for (const entry of Array.isArray(recent?.workspaces) ? recent.workspaces : []) {
+    const folder = toUri(entry?.folderUri);
+    const workspace = toUri(entry?.workspace?.configPath);
+    const uri = folder ?? workspace;
+    if (!uri) continue;
+    // Untitled multi-root workspaces live in VS Code's own storage as `workspace.json`; they can't be reopened by path.
+    if (workspace && path.posix.basename(uri.path).toLowerCase() === 'workspace.json') continue;
+    entries.push({
+      kind: folder ? 'folder' : 'workspace',
+      uri: uri.toString(),
+      scheme: uri.scheme,
+      uriPath: uri.path,
+      fsPath: uri.scheme === 'file' ? displayPath(uri.fsPath) : undefined,
+      label: typeof entry.label === 'string' ? entry.label : undefined,
+      remoteAuthority: typeof entry.remoteAuthority === 'string' ? entry.remoteAuthority : undefined,
+    });
+  }
+  return entries;
+}
