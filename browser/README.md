@@ -23,12 +23,15 @@ window's tab in front.
 
 ## How it connects
 
-An extension can't open the launcher's pipe, so the browser starts a **native messaging host**: `GlazeLauncher.exe`
-itself, which only relays to the plugin pipe (see "Browser extension relay" in the protocol). The extension is the plugin.
+An extension can't open the launcher's pipe, so the browser starts a **native messaging host**: `GlazeBrowserHost.exe`, a
+small relay to the plugin pipe that ships with the launcher (see "Browser extension relay" in the protocol). The extension
+is the plugin. The browser keeps the host running while the extension is open, so it runs from a copy of its own in
+`%LOCALAPPDATA%\GlazeLauncher\browser-host\`, never from the launcher's folder, which stays free for updates; the launcher
+refreshes that copy at each start.
 
 ```mermaid
 flowchart LR
-  E["Extension (service worker)"] -- "native messaging" --> R["GlazeLauncher.exe (relay)"]
+  E["Extension (service worker)"] -- "native messaging" --> R["GlazeBrowserHost.exe (relay)"]
   R -- "\\.\pipe\GlazeLauncher.Plugins" --> L["GlazeLauncher"]
 ```
 
@@ -37,7 +40,8 @@ flowchart LR
 The offline installer in glazewm-additions installs it. By hand:
 
 1. Register the host for your user (no administrator rights):
-   `.\Register-Host.ps1 -LauncherExe "$env:USERPROFILE\.glzr\launcher\GlazeLauncher.exe"`.
+   `.\Register-Host.ps1 -HostExe "$env:USERPROFILE\.glzr\launcher\GlazeBrowserHost.exe"` (it copies the host to
+   `browser-host\` and registers the copy).
 2. In Edge open `edge://extensions` (Chrome: `chrome://extensions`), switch on **Developer mode**, choose **Load
    unpacked** and pick the `extension` folder. Its ID is `dbefjjpmfkaeoiojfjhlkgnhanbaijke` (pinned by the public key in
    `manifest.json`; the host only accepts that ID).

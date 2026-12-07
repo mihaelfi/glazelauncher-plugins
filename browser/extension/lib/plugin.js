@@ -1,5 +1,5 @@
 // The extension as a GlazeLauncher plugin (the launcher's docs/plugins.md): it speaks JSON-RPC over the native messaging
-// port, which GlazeLauncher.exe relays to the plugin pipe. Browser APIs come in through `api`, so this runs under node:test.
+// port, which GlazeBrowserHost.exe relays to the plugin pipe. Browser APIs come in through `api`, so this runs under node:test.
 import { hoverRefusal, webHost } from './settings.js';
 
 export const PROTOCOL_VERSION = 1;

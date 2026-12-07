@@ -85,7 +85,7 @@ const watcher = new ViewWatcher({
   log,
 });
 
-// ---- the native port (GlazeLauncher.exe relays it to the launcher) ----
+// ---- the native port (GlazeBrowserHost.exe relays it to the launcher) ----
 
 let retryMs = 1000;
 let retryTimer;
