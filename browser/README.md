@@ -4,10 +4,12 @@ Lists **every open tab** of the browser in [GlazeLauncher](https://github.com/mi
 and keeps a **picture of each tab you look at**, so the launcher's preview can show a background tab instead of its
 window's tab in front.
 
-- **Open tabs** section and chip: every tab of every normal window, most recently used first; matched by title and URL.
+- **Open tabs** in the launcher's Tabs scope (`^`) and its Browser tabs section in All, where the launcher's own tab rows
+  are: every tab of every normal window, most recently used first; matched by title and URL.
   Enter switches to the tab (the launcher then focuses its window, switching workspace); Ctrl+W closes it; Copy URL.
   While the extension is connected, the launcher leaves out its own Browser tabs rows for this browser (which only knew
-  each window's active tab's URL).
+  each window's active tab's URL). A launcher that doesn't know the protocol's `scope` field shows them under their own
+  "Open tabs" chip instead.
 - **Tab pictures:** when a tab is in front in the focused browser window and has loaded, it gets a small picture
   (480 px wide JPEG), again every 30 s while it stays in view. Pictures are kept **in the browser's memory only**, at
   most 200 tabs or 20 MB (least recently used out first), dropped with their tab or when the page changes, never taken

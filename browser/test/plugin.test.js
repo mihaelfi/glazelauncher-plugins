@@ -16,6 +16,7 @@ test('the browser is named from the user agent', () => {
 test('the declaration supersedes the built-in tab rows and names the browser process', () => {
   const d = declaration({ browser: 'Edge', label: 'Edge · Work', version: '0.1.0', browserPid: 42, browserExe: 'C:\\Edge\\msedge.exe' });
   assert.deepEqual(d.supersedes, ['browserTabs']);
+  assert.equal(d.searches[0].scope, 'tabs');
   assert.equal(d.plugin.pid, 42);
   assert.equal(d.plugin.instance, 'Edge · Work');
   assert.deepEqual(d.plugin.icon, { path: 'C:\\Edge\\msedge.exe' });

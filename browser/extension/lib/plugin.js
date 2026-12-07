@@ -33,7 +33,8 @@ export function declaration({ browser, label, version, browserPid, browserExe })
     plugin,
     // The launcher's own tab rows for this browser are left out while it's connected: these have every tab's URL.
     supersedes: ['browserTabs'],
-    searches: [{ id: SEARCH_ID, title: 'Open tabs', chip: 'Open tabs', mode: 'push', types: ['tab'], sectionSize: 3 }],
+    // The tabs join the launcher's own Tabs scope (^) and Browser tabs section; launchers without `scope` show their own chip.
+    searches: [{ id: SEARCH_ID, title: 'Open tabs', chip: 'Open tabs', mode: 'push', scope: 'tabs', types: ['tab'], sectionSize: 3 }],
     types: [
       {
         id: 'tab',
