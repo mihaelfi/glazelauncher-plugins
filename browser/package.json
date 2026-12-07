@@ -1,0 +1,11 @@
+{
+  "name": "glazelauncher-browser",
+  "private": true,
+  "version": "0.1.0",
+  "description": "GlazeLauncher's browser extension for Edge and Chrome: open tabs and tab pictures in the launcher.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  }
+}

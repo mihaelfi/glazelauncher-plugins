@@ -1,0 +1,65 @@
+# GlazeLauncher browser extension (Edge and Chrome)
+
+Lists **every open tab** of the browser in [GlazeLauncher](https://github.com/mihaelfi/glazewm-additions), with its URL,
+and keeps a **picture of each tab you look at**, so the launcher's preview can show a background tab instead of its
+window's tab in front.
+
+- **Open tabs** section and chip: every tab of every normal window, most recently used first; matched by title and URL.
+  Enter switches to the tab (the launcher then focuses its window, switching workspace); Ctrl+W closes it; Copy URL.
+  While the extension is connected, the launcher leaves out its own Browser tabs rows for this browser (which only knew
+  each window's active tab's URL).
+- **Tab pictures:** when a tab is in front in the focused browser window and has loaded, it gets a small picture
+  (480 px wide JPEG), again every 30 s while it stays in view. Pictures are kept **in the browser's memory only**, at
+  most 200 tabs or 20 MB (least recently used out first), dropped with their tab or when the page changes, never taken
+  in private windows, of the browser's own pages, or of sites on the "never" list.
+- **Picture on hover** (off by default, in the extension's options): when a background tab's row stays selected in the
+  launcher for half a second and it has no picture yet, the extension switches to that tab for a moment, takes its
+  picture and switches back. Only when the browser window is on screen: a browser window on another GlazeWM workspace is
+  hidden (cloaked), and the browser can't draw a tab there. You'll see the tab flicker. Skipped for sleeping tabs, tabs
+  playing sound, and sites on a skip list (by default mail, chat and meeting sites, where opening a tab can mark
+  something as read). It changes the browser's last-used tab order.
+
+## How it connects
+
+An extension can't open the launcher's pipe, so the browser starts a **native messaging host**: `GlazeLauncher.exe`
+itself, which only relays to the plugin pipe (see "Browser extension relay" in the protocol). The extension is the plugin.
+
+```mermaid
+flowchart LR
+  E["Extension (service worker)"] -- "native messaging" --> R["GlazeLauncher.exe (relay)"]
+  R -- "\\.\pipe\GlazeLauncher.Plugins" --> L["GlazeLauncher"]
+```
+
+## Install
+
+The offline installer in glazewm-additions installs it. By hand:
+
+1. Register the host for your user (no administrator rights):
+   `.\Register-Host.ps1 -LauncherExe "$env:USERPROFILE\.glzr\launcher\GlazeLauncher.exe"`.
+2. In Edge open `edge://extensions` (Chrome: `chrome://extensions`), switch on **Developer mode**, choose **Load
+   unpacked** and pick the `extension` folder. Its ID is `dbefjjpmfkaeoiojfjhlkgnhanbaijke` (pinned by the public key in
+   `manifest.json`; the host only accepts that ID).
+3. Developer mode must stay on: Chrome switches unpacked extensions off without it. Edge asks at each start whether to
+   turn developer-mode extensions off; answer no (keep them).
+
+Remove: remove the extension in the browser, then `.\Register-Host.ps1 -Unregister`.
+
+The extension's log is the service worker's console (`edge://extensions` › GlazeLauncher › "service worker").
+
+## Develop and test
+
+Plain JavaScript modules, no build and no packages. The logic is in `extension/lib/` with browser APIs passed in, so it
+runs under Node's test runner (Node 20 or later):
+
+```
+npm test
+```
+
+`background.js` wires it to the `chrome.*` APIs; `options.html` is the options page. After changing a file, reload the
+extension in `edge://extensions`.
+
+## Permissions
+
+`tabs` (titles and URLs), `nativeMessaging` (the launcher), `storage` (the options), `alarms` (reconnecting after the
+browser stops the service worker), and access to all sites, which `captureVisibleTab` needs. Not enabled in private
+windows.

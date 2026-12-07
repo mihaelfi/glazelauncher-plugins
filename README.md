@@ -12,6 +12,7 @@ Settings › Search. The plugins need a GlazeLauncher with the plugin host (glaz
 | Folder | Plugin | What it adds |
 |---|---|---|
 | [`vscode/`](vscode/) | VS Code extension | Open tabs across all VS Code windows (prefix `{`), and recent folders and workspaces |
+| [`browser/`](browser/) | Edge and Chrome extension | Every open tab with its URL, exact switch and close, and tab pictures for the launcher's preview |
 
 ## Layout
 

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>GlazeLauncher</title>
+  <style>
+    body { font: 13px system-ui, sans-serif; margin: 16px; min-width: 420px; color: #222; }
+    h2 { font-size: 14px; margin: 18px 0 6px; }
+    label { display: block; margin: 6px 0; }
+    textarea, input[type=text] { width: 100%; box-sizing: border-box; font: 12px ui-monospace, monospace; }
+    textarea { height: 64px; }
+    .note { color: #666; margin: 2px 0 8px 22px; }
+    #status { color: #2a7; height: 1em; }
+  </style>
+</head>
+<body>
+  <h2>Tab pictures</h2>
+  <label><input type="checkbox" id="capture"> Take a picture of the tab you're looking at</label>
+  <p class="note">GlazeLauncher's preview shows it for background tabs. Pictures stay in this browser's memory only,
+    never on disk, and go away with their tab.</p>
+  <label><input type="checkbox" id="hoverCapture"> Take a picture of a background tab when its row stays selected</label>
+  <p class="note">Switches to the tab for a moment and back (you'll see it flicker), only when the browser window is on
+    the screen. Skipped for sleeping tabs, tabs playing sound and the sites below.</p>
+  <label>Never switch to these sites for a picture (a word in the site's name, or a domain), one per line:
+    <textarea id="hoverSkip"></textarea></label>
+  <label>Never take pictures of these sites:
+    <textarea id="neverCapture"></textarea></label>
+  <h2>Launcher</h2>
+  <label>Name for this browser profile (when several are connected):
+    <input type="text" id="label" maxlength="40" placeholder="Work"></label>
+  <p id="status"></p>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

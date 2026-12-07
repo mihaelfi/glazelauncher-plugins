@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "GlazeLauncher",
+  "version": "0.1.0",
+  "description": "Lists your open tabs in GlazeLauncher and shows a picture of each tab in its preview.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6Y8nGZIVpAOCMt2zKyKGPdU/jXxc+cl27c4gQFUk3V411Bv3AAugOcge0lx7aYo7hTLchX++94R2PP3OXnv16e9JciDZsQZF7W9DJebjp7od9j6GT+Qr+n6h46MiqfhO+uYFoMrvo7JO/fWhwiVzm9R6rr6RNUpMwmWmPpE/5IM1Ba+EDQOoSTx8Zm4ZktPyUrwSHLVP7bPbxy/Kvi0sTK8rv/vvvI6rlcntLLjM0gjH+N/kvzKcPHkO2ihlnXCwI2I9sQHVlqcQ1nXA5isPUz+kQ1EGicfUa7BUFbWeBpt3xYjGt4fy9EWJkwLqWNTzqzfaicFT9upEml1JyGU+/wIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "tabs",
+    "nativeMessaging",
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": false
+  },
+  "incognito": "not_allowed"
+}
