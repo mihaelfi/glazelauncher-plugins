@@ -73,8 +73,8 @@ The tests cover the declaration (checked against the protocol's rules), the mapp
 the debounce, and the pipe client against a stand-in launcher host on a test pipe (handshake, split lines, CRLF and BOM,
 requests and errors, `setEnabled`, `exit`, reconnecting, and the back-off timings).
 
-The development dependencies (`typescript`, `@types/vscode`, `@types/node`) are pinned to exact versions.
-`npm ci` installs them from the committed `package-lock.json`.
+The development dependencies (`typescript`, `@types/vscode`, `@types/node`, and `@vscode/vsce` for packaging) are pinned
+to exact versions. `npm ci` installs them from the committed `package-lock.json`.
 
 ## Install
 
