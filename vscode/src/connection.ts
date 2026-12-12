@@ -1,7 +1,7 @@
 // The pipe client: newline-delimited JSON-RPC 2.0 to the launcher's plugin host, with the spec's reconnect back-off.
 import * as net from 'net';
 import { StringDecoder } from 'string_decoder';
-import { ErrorCodes, PROTOCOL_VERSION, Timers, realTimers } from './protocol';
+import { Capability, ErrorCodes, PROTOCOL_VERSION, Timers, agreedCapabilities, realTimers } from './protocol';
 
 export const PIPE_PATH = '\\\\.\\pipe\\GlazeLauncher.Plugins';
 
@@ -51,6 +51,7 @@ export class PluginConnection {
   private lastFailure = '';
   private _ready = false;
   private _enabled = false;
+  private _capabilities = new Set<Capability>();
 
   constructor(private readonly options: ConnectionOptions) {
     this.pipePath = options.pipePath ?? PIPE_PATH;
@@ -69,6 +70,11 @@ export class PluginConnection {
 
   get ready(): boolean {
     return this._ready;
+  }
+
+  /** The launcher agreed to this optional capability on the current connection. */
+  has(capability: Capability): boolean {
+    return this._ready && this._capabilities.has(capability);
   }
 
   start(): void {
@@ -147,6 +153,7 @@ export class PluginConnection {
       const hadSession = wasReady || this._ready;
       this._ready = false;
       this._enabled = false;
+      this._capabilities = new Set();
       // After stop() (the extension is shutting down) nothing is reported: the log and handlers may be gone.
       if (this.stopped) return;
       if (hadSession) {
@@ -198,6 +205,7 @@ export class PluginConnection {
       }
       this._ready = true;
       this._enabled = result.enabled !== false;
+      this._capabilities = agreedCapabilities(result);
       this.delay = this.minDelay;
       this.log(`ready (${this._enabled ? 'enabled' : 'switched off in the launcher'})`);
       this.options.handlers.onReady(this._enabled);

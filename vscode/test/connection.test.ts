@@ -107,6 +107,26 @@ test('sends initialize first, then pushes once ready', async () => {
   assert.deepEqual(host.received[1], { jsonrpc: '2.0', method: 'results/set', params: { search: 'tabs', items: [] } });
 });
 
+test('knows the capabilities the launcher agreed to, and none from an older launcher or after a disconnect', async () => {
+  const host = new FakeHost(pipeName());
+  await host.listen();
+  cleanup.push(() => host.close());
+  host.autoReply = (m) => m.method === 'initialize'
+    ? { jsonrpc: '2.0', id: m.id, result: { protocolVersion: 1, enabled: true, capabilities: { activeItem: 1, focusAck: 1, teleport: 1 } } }
+    : undefined;
+  const { connection } = await connected(host);
+  await waitFor(() => connection.active);
+  assert.ok(connection.has('activeItem') && connection.has('focusAck'));
+  assert.ok(!connection.has('identity') && !connection.has('project'));
+
+  host.autoReply = (m) => m.method === 'initialize' ? { jsonrpc: '2.0', id: m.id, result: { protocolVersion: 1, enabled: true } } : undefined;
+  host.last.destroy();
+  await waitFor(() => !connection.active);
+  assert.ok(!connection.has('activeItem'));
+  await waitFor(() => connection.active);
+  assert.ok(!connection.has('activeItem') && !connection.has('focusAck'), 'an older launcher agrees to none');
+});
+
 test('reads split lines, CRLF and a BOM', async () => {
   const host = new FakeHost(pipeName());
   host.autoReply = undefined;

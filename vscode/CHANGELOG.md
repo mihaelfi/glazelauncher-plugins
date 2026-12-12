@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Optional capabilities from the launcher's protocol additions (used only when the launcher agrees, so older launchers
+  see version 0.1.1's behaviour): `identity`, `project` (the window's workspace folders, and `project/set` when they
+  change), `activeItem` (`item/activated` when the tab in front changes in the focused window) and `focusAck` (Focus tab
+  answers with its outcome).
+
 ## 0.1.1
 
 - Window references also carry `titleSegment` and `titleSeparator`, so a launcher that supports them doesn't confuse

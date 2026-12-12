@@ -50,6 +50,12 @@ It has no runtime dependencies: only Node's `net` module and the VS Code API.
   (command **GlazeLauncher: Show log**).
 - When the plugin is switched off in the launcher's Settings › Search, the extension stops watching tabs until it's
   switched on again.
+- **Capabilities** (launcher protocol additions of 2026-12-12; a launcher without them simply ignores them): the
+  extension offers `identity` (each tab's `path` is the file's exact full path), `project` (the window's local workspace
+  folders, updated with `project/set` when they change), `activeItem` (an `item/activated` notification with the tab's
+  id when the tab in front changes, or the window gets the focus back, while the window has the focus; `cause` is
+  `launcher` for the tab the launcher just asked to focus) and `focusAck` (Focus tab answers `{"outcome":"focused"}`).
+  Each is used only when the launcher's `initialize` reply agrees to it. Nothing about a tab's contents is sent.
 
 ### The recent list
 

@@ -1,8 +1,24 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  MAX_ITEMS, RecentEntry, TabInfo, Timers, debounce, declaration, displayPath, recentItems, tabId, tabItem, tabItems, titleMatches, windowRef,
+  CAPABILITIES, MAX_ITEMS, RecentEntry, TabInfo, Timers, activation, agreedCapabilities, debounce, declaration, displayPath, project,
+  recentItems, tabId, tabItem, tabItems, titleMatches, windowRef,
 } from '../src/protocol';
+
+test('declares its capabilities and project, reads what the launcher agreed to, and says which tab came to the front', () => {
+  const d = declaration({ version: '0.2.0', projectFolders: ['C:\\src\\app', 'c:\\SRC\\APP', '\\\\server\\share', 'D:\\work'] }) as any;
+  assert.deepEqual(d.capabilities, { activeItem: 1, focusAck: 1, identity: 1, project: 1 });
+  assert.deepEqual(d.project, { folders: ['C:\\src\\app', 'D:\\work'] });       // local, each once
+  assert.equal(project(Array.from({ length: 40 }, (_, i) => `C:\\p${i}`)).folders.length, 32);
+
+  assert.deepEqual([...agreedCapabilities({ capabilities: { activeItem: 1, identity: 0, focusAck: '1', teleport: 1 } })], ['activeItem']);
+  assert.equal(agreedCapabilities({}).size, 0);
+  assert.equal(agreedCapabilities(undefined).size, 0);
+  assert.equal(Object.keys(CAPABILITIES).length, 4);
+
+  assert.deepEqual(activation(7, 'g1:file:///c%3A/src/a.ts', 'user'),
+    { version: 1, sequence: 7, search: 'tabs', item: 'g1:file:///c%3A/src/a.ts', private: false, cause: 'user' });
+});
 
 const idRule = /^[a-z][a-z0-9.-]{1,63}$/;
 const launcherPrefixes = ['.', '<', '^', '?', '>', '!', '"', '=', '$', '_', '@', '\\', ':', '%', '~', '/'];

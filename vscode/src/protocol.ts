@@ -24,6 +24,46 @@ export interface DeclarationOptions {
   iconPath?: string;
   instance?: string;
   pid?: number;
+  /** The window's local workspace folders, for the `project` capability. */
+  projectFolders?: string[];
+}
+
+/**
+ * The optional capabilities this plugin speaks (launcher docs/plugins.md, Capabilities): exact `path` identities, the tab
+ * the user brings to the front (`item/activated`), how a focus request ended (`outcome`), and the window's folders. A
+ * launcher that doesn't know them ignores them and the plugin works as before.
+ */
+export const CAPABILITIES = { activeItem: 1, focusAck: 1, identity: 1, project: 1 } as const;
+export type Capability = keyof typeof CAPABILITIES;
+
+/** The capabilities the launcher agreed to in its `initialize` reply (none from a launcher that predates them). */
+export function agreedCapabilities(result: any): Set<Capability> {
+  const agreed = new Set<Capability>();
+  const caps = result?.capabilities;
+  if (!caps || typeof caps !== 'object') return agreed;
+  for (const name of Object.keys(CAPABILITIES) as Capability[]) {
+    if (typeof caps[name] === 'number' && caps[name] >= 1) agreed.add(name);
+  }
+  return agreed;
+}
+
+/** The `project` object: local folders only, at most 32. */
+export function project(folders: string[] | undefined): { folders: string[] } {
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const folder of folders ?? []) {
+    const key = folder.toLowerCase();
+    if (!/^[a-zA-Z]:\\/.test(folder) || seen.has(key)) continue;
+    seen.add(key);
+    list.push(folder);
+    if (list.length >= 32) break;
+  }
+  return { folders: list };
+}
+
+/** `item/activated` params for a tab the user (or the launcher) brought to the front. */
+export function activation(sequence: number, item: string, cause: 'user' | 'launcher'): Record<string, unknown> {
+  return { version: 1, sequence, search: TABS_SEARCH, item, private: false, cause };
 }
 
 export function declaration(options: DeclarationOptions): Record<string, unknown> {
@@ -34,6 +74,8 @@ export function declaration(options: DeclarationOptions): Record<string, unknown
   const pathBuiltins = ['path.openLocation', 'path.terminal', 'path.copyPath'];
   return {
     protocolVersion: PROTOCOL_VERSION,
+    capabilities: { ...CAPABILITIES },
+    project: project(options.projectFolders),
     plugin,
     searches: [
       {

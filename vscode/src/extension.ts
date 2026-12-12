@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import { PluginConnection, RpcError } from './connection';
 import {
   ErrorCodes, RECENT_SEARCH, RecentEntry, TABS_SEARCH, TabInfo, TabKind,
-  debounce, declaration, displayPath, recentItems, tabId, tabItems, windowRef,
+  activation, debounce, declaration, displayPath, project, recentItems, tabId, tabItems, windowRef,
 } from './protocol';
 
 let output: vscode.OutputChannel | undefined;
@@ -45,6 +45,11 @@ class LauncherPlugin implements vscode.Disposable {
   private lastPushed = new Map<string, string>();
   private readonly pushTabsSoon = debounce(() => this.pushTabs(), 150);
   private readonly pushRecentSoon = debounce(() => void this.pushRecent(), 500);
+  /** The tab the launcher last asked to focus, and when: its activation is the launcher's doing, not the user's. */
+  private launcherFocus: { id: string; at: number } | undefined;
+  private lastActivated: string | undefined;
+  private sequence = 0;
+  private readonly activatedSoon = debounce(() => this.sendActivation(), 50);
   private readonly processName = path.win32.basename(process.execPath).toLowerCase().endsWith('.exe')
     ? path.win32.basename(process.execPath)
     : 'Code.exe';
@@ -57,6 +62,7 @@ class LauncherPlugin implements vscode.Disposable {
         instance: vscode.workspace.name,
         // The extension host's parent is VS Code's main process, which owns the windows.
         pid: process.ppid,
+        projectFolders: projectFolders(),
       }),
       log,
       handlers: {
@@ -96,24 +102,58 @@ class LauncherPlugin implements vscode.Disposable {
 
   private startWatching(): void {
     this.stopWatching();
+    this.lastActivated = undefined;
     this.watchers.push(
-      vscode.window.tabGroups.onDidChangeTabs(() => this.pushTabsSoon()),
-      vscode.window.tabGroups.onDidChangeTabGroups(() => this.pushTabsSoon()),
-      vscode.workspace.onDidChangeWorkspaceFolders(() => this.pushTabsSoon()),
+      vscode.window.tabGroups.onDidChangeTabs(() => {
+        this.pushTabsSoon();
+        this.activatedSoon();
+      }),
+      vscode.window.tabGroups.onDidChangeTabGroups(() => {
+        this.pushTabsSoon();
+        this.activatedSoon();
+      }),
+      vscode.workspace.onDidChangeWorkspaceFolders(() => {
+        this.pushTabsSoon();
+        if (this.connection.has('project')) this.connection.notify('project/set', project(projectFolders()));
+      }),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('window.title') || e.affectsConfiguration('window.titleSeparator')) this.pushTabsSoon();
       }),
       vscode.window.onDidChangeWindowState((state) => {
-        if (state.focused) this.pushRecentSoon();
+        if (state.focused) {
+          this.pushRecentSoon();
+          // Coming back to this window brings its active tab to the front again.
+          this.lastActivated = undefined;
+          this.activatedSoon();
+        }
       }),
     );
     this.pushTabs();
     void this.pushRecent();
   }
 
+  /**
+   * `item/activated` for the tab in front of this window, when it changed while the window has the focus (the launcher
+   * agreed to `activeItem`). A tab the launcher just asked to focus is reported as its doing. Nothing about the tab's
+   * contents is sent: only its id from the pushed list.
+   */
+  private sendActivation(): void {
+    if (!this.connection.active || !this.connection.has('activeItem') || !vscode.window.state.focused) return;
+    const group = vscode.window.tabGroups.activeTabGroup;
+    const tab = group?.activeTab;
+    if (!group || !tab) return;
+    const id = tabId(this.tabInfo(tab, group, group.tabs.indexOf(tab)));
+    if (id === this.lastActivated) return;
+    this.lastActivated = id;
+    const byLauncher = this.launcherFocus?.id === id && Date.now() - this.launcherFocus.at < 2000;
+    if (byLauncher) this.launcherFocus = undefined;
+    this.connection.notify('item/activated', activation(++this.sequence, id, byLauncher ? 'launcher' : 'user'));
+  }
+
   private stopWatching(): void {
     this.pushTabsSoon.cancel();
     this.pushRecentSoon.cancel();
+    this.activatedSoon.cancel();
     for (const watcher of this.watchers) watcher.dispose();
     this.watchers = [];
   }
@@ -238,7 +278,10 @@ class LauncherPlugin implements vscode.Disposable {
         throw new RpcError(ErrorCodes.itemGone, 'The tab was closed');
       }
       if (action === 'focus') {
+        this.launcherFocus = { id: String(item.id), at: Date.now() };
         await this.focusTab(found.tab, found.group, found.index);
+        // focusAck: the tab is in front now (the launcher then focuses this window).
+        return this.connection.has('focusAck') ? { outcome: 'focused' } : {};
       } else {
         if (found.tab.isDirty) throw new RpcError(ErrorCodes.notNow, 'The tab has unsaved changes; close it in VS Code');
         await vscode.window.tabGroups.close(found.tab, true);
@@ -259,6 +302,11 @@ class LauncherPlugin implements vscode.Disposable {
 
     throw new RpcError(ErrorCodes.invalidParams, `Unknown action ${String(action)}`);
   }
+}
+
+/** This window's local workspace folders (`project`), with upper-case drive letters as the launcher shows them. */
+function projectFolders(): string[] {
+  return (vscode.workspace.workspaceFolders ?? []).filter((f) => f.uri.scheme === 'file').map((f) => displayPath(f.uri.fsPath));
 }
 
 /** The tab's folder relative to its workspace folder (`src\app`), the workspace folder's name at its root, or the full folder. */
