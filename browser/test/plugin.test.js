@@ -94,17 +94,74 @@ function setup({ windows, settings = normalize({}) } = {}) {
   return { clock, shots, sent, calls, api, plugin, state, settings };
 }
 
-async function connect(env, enabled = true) {
+async function connect(env, enabled = true, capabilities = undefined) {
   const done = env.plugin.receive({ method: '$/bridge/connected', params: { browserPid: 42, browserExe: 'C:\\e.exe' } });
   await flush();
   const init = env.sent.find((m) => m.method === 'initialize');
   assert.equal(init.params.plugin.pid, 42);
-  await env.plugin.receive({ jsonrpc: '2.0', id: init.id, result: { enabled } });
+  await env.plugin.receive({ jsonrpc: '2.0', id: init.id, result: capabilities ? { enabled, capabilities } : { enabled } });
   await done;
 }
 
 const lastPush = (sent) => sent.filter((m) => m.method === 'results/set').at(-1);
 const reply = (sent, id) => sent.find((m) => m.id === id && !m.method);
+const activations = (sent) => sent.filter((m) => m.method === 'item/activated').map((m) => m.params);
+const ALL = { activeItem: 1, focusAck: 1, identity: 1 };
+
+test('the declaration offers the capabilities; an older launcher agrees to none and sees the plain protocol', async () => {
+  assert.deepEqual(declaration({ browser: 'Edge', version: '0.2.0' }).capabilities, ALL);
+  const env = setup();
+  await connect(env);
+  const item = lastPush(env.sent).params.items[0];
+  assert.equal('profile' in item, false);
+  env.plugin.activated({ id: 2, windowId: 1 });
+  assert.deepEqual(activations(env.sent), []);
+  await env.plugin.receive({ id: 'a', method: 'invoke', params: { action: 'switch', item: { id: '2', data: { tab: 2 } } } });
+  assert.deepEqual(reply(env.sent, 'a').result, {});
+});
+
+test('with identity every tab carries the profile key; activations name the tab once, the launcher\'s own as such', async () => {
+  const env = setup();
+  env.api.profileKey = () => 'p-key';
+  await connect(env, true, ALL);
+  const items = lastPush(env.sent).params.items;
+  assert.ok(items.every((i) => i.profile === 'p-key' && i.private === false));
+
+  env.plugin.activated({ id: 2, windowId: 1 });
+  env.plugin.activated({ id: 2, windowId: 1 });                          // the same tab again: once
+  env.plugin.activated({ id: 9, windowId: 7, incognito: true });          // never an incognito tab
+  await env.plugin.receive({ id: 'a', method: 'invoke', params: { action: 'switch', item: { id: '1', data: { tab: 1 } } } });
+  assert.deepEqual(reply(env.sent, 'a').result, { outcome: 'focused' });
+  env.plugin.activated({ id: 1, windowId: 1 });
+  env.plugin.blurred();                                                    // another app had the focus
+  env.plugin.activated({ id: 1, windowId: 1 });
+  assert.deepEqual(activations(env.sent), [
+    { version: 1, sequence: 1, search: 'tabs', item: '2', window: '1', private: false, cause: 'user', profile: 'p-key' },
+    { version: 1, sequence: 2, search: 'tabs', item: '1', window: '1', private: false, cause: 'launcher', profile: 'p-key' },
+    { version: 1, sequence: 3, search: 'tabs', item: '1', window: '1', private: false, cause: 'user', profile: 'p-key' },
+  ]);
+});
+
+test('switching for a hover picture sends no activation, before or after', async () => {
+  const env = setup({ settings: normalize({ hoverCapture: true }) });
+  env.api.profileKey = () => 'p-key';
+  // The browser reports each switch as an activation, as chrome.tabs.onActivated does.
+  const activate = env.api.activate;
+  env.api.activate = async (id) => {
+    await activate(id);
+    env.plugin.activated({ id, windowId: 1 });
+  };
+  await connect(env, true, ALL);
+  const answer = env.plugin.receive({ id: 1, method: 'preview', params: { item: { id: '2', data: { tab: 2 } }, windowVisible: true } });
+  await env.clock.advance(HOVER_DWELL_MS);
+  await env.clock.advance(200);
+  await answer;
+  assert.deepEqual(env.calls.filter((c) => c[0] === 'activate'), [['activate', 2], ['activate', 1]]);
+  assert.deepEqual(activations(env.sent), []);
+  await env.clock.advance(200);
+  env.plugin.activated({ id: 2, windowId: 1 });                          // later, the user's own switch counts
+  assert.equal(activations(env.sent).length, 1);
+});
 
 test('after the relay connects it initializes and pushes the tabs; switched off it waits', async () => {
   const env = setup();

@@ -20,6 +20,12 @@ window's tab in front.
   hidden (cloaked), and the browser can't draw a tab there. You'll see the tab flicker. Skipped for sleeping tabs, tabs
   playing sound, and sites on a skip list (by default mail, chat and meeting sites, where opening a tab can mark
   something as read). It changes the browser's last-used tab order.
+- **Capabilities** (the launcher's protocol additions of 2026-12-12; a launcher without them ignores them, version 0.2.0):
+  each tab carries this browser profile's **profile key** (a random value made once and kept in the profile's own
+  extension storage; it says nothing about the profile, only which tabs share one), so the launcher can tell the same
+  page in two profiles apart; when you switch to a tab, or come back to the browser, the extension sends
+  `item/activated` with the tab's id (never for incognito tabs or the hover switch; `launcher` when the launcher asked
+  for it); and Switch to tab answers `{"outcome":"focused"}`. Each is used only when the launcher agrees to it.
 
 ## How it connects
 

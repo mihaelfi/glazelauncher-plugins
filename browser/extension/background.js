@@ -15,8 +15,16 @@ const clock = {
 };
 
 let settings = normalize({});
-const ready = chrome.storage.local.get(null).then((stored) => {
+// This browser profile's opaque key for the launcher (`identity`): random, made once, kept in this profile's own extension
+// storage (every profile has its own). It says nothing about the profile, only that two tabs are in the same one.
+let profileKey = '';
+const ready = chrome.storage.local.get(null).then(async (stored) => {
   settings = normalize(stored);
+  profileKey = typeof stored.profileKey === 'string' && stored.profileKey ? stored.profileKey : '';
+  if (!profileKey) {
+    profileKey = 'p-' + crypto.randomUUID();
+    await chrome.storage.local.set({ profileKey });
+  }
 });
 chrome.storage.onChanged.addListener((_, area) => {
   if (area !== 'local') return;
@@ -59,6 +67,7 @@ const plugin = new BrowserPlugin({
     browser: browserName(navigator.userAgent, navigator.userAgentData?.brands ?? []),
     version: chrome.runtime.getManifest().version,
     settings: () => settings,
+    profileKey: () => profileKey,
     windows: () => chrome.windows.getAll({ populate: true, windowTypes: ['normal'] }),
     tab: (id) => chrome.tabs.get(id).catch(() => null),
     activate: (id) => chrome.tabs.update(id, { active: true }),
@@ -144,14 +153,20 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
     || info.status === 'complete') changed();
   if (info.status === 'complete' && tab.active) watcher.poke();
 });
-chrome.tabs.onActivated.addListener(() => {
+chrome.tabs.onActivated.addListener(({ tabId }) => {
   changed();
   watcher.poke();
+  chrome.tabs.get(tabId).then((tab) => plugin.activated(tab), () => {});
 });
 chrome.windows.onFocusChanged.addListener((windowId) => {
-  if (windowId === chrome.windows.WINDOW_ID_NONE) return watcher.stop();
+  if (windowId === chrome.windows.WINDOW_ID_NONE) {
+    plugin.blurred();
+    return watcher.stop();
+  }
   changed();
   watcher.poke();
+  // Coming back to a browser window brings its tab in front to the front again.
+  chrome.tabs.query({ active: true, windowId }).then(([tab]) => plugin.activated(tab), () => {});
 });
 chrome.windows.onRemoved.addListener(changed);
 

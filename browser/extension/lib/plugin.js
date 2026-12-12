@@ -15,6 +15,23 @@ export const ERRORS = { invalidParams: -32602, methodNotFound: -32601, actionFai
 
 const TAB_GLYPH = '\uE774';
 
+/**
+ * The optional capabilities the extension speaks (the launcher's docs/plugins.md, Capabilities): exact page identities
+ * with a profile key, the tab the user brings to the front (`item/activated`) and how a switch ended (`outcome`). A
+ * launcher that doesn't know them ignores them.
+ */
+export const CAPABILITIES = { activeItem: 1, focusAck: 1, identity: 1 };
+
+/** The capabilities the launcher agreed to in its `initialize` reply (none from a launcher that predates them). */
+export function agreedCapabilities(result) {
+  const caps = result?.capabilities;
+  if (!caps || typeof caps !== 'object') return new Set();
+  return new Set(Object.keys(CAPABILITIES).filter((name) => typeof caps[name] === 'number' && caps[name] >= 1));
+}
+
+/** A tab the launcher asked to switch to counts as its doing for this long. */
+export const LAUNCHER_SWITCH_MS = 2000;
+
 /** "Edge" or "Chrome" (or another Chromium browser's name), from the user agent. */
 export function browserName(userAgent = '', brands = []) {
   if (brands.some((b) => /edge/i.test(b.brand)) || /\bEdg\//.test(userAgent)) return 'Edge';
@@ -30,6 +47,7 @@ export function declaration({ browser, label, version, browserPid, browserExe })
   plugin.icon = browserExe ? { path: browserExe } : { glyph: TAB_GLYPH };
   return {
     protocolVersion: PROTOCOL_VERSION,
+    capabilities: { ...CAPABILITIES },
     plugin,
     // The launcher's own tab rows for this browser are left out while it's connected: these have every tab's URL.
     supersedes: ['browserTabs'],
@@ -57,7 +75,8 @@ export function shortUrl(url) {
 
 /**
  * The push list: every tab of every normal window, most recently used first. `windows` are chrome.windows.getAll({populate})
- * results; `shots` a ShotCache; `context` { browser, browserPid }.
+ * results; `shots` a ShotCache; `context` { browser, browserPid, profile } (`profile`: this browser profile's opaque key,
+ * only when the launcher agreed to `identity`).
  */
 export function items(windows, shots, context) {
   const tabs = [];
@@ -92,6 +111,11 @@ function item(tab, ref, shots, context) {
   if (short) result.keywords = [short];
   // Only web pages get the url built-ins (Copy URL); the launcher refuses other schemes.
   if (webHost(url)) result.url = url;
+  // identity: the page is this exact URL in this profile (incognito windows are never listed).
+  if (context.profile) {
+    result.profile = context.profile;
+    result.private = false;
+  }
   if (Object.keys(ref).length) result.window = ref;
   if (tab.audible) result.badge = '\u{1F50A}';
   const shot = shots.peek(tab.id);
@@ -123,10 +147,43 @@ export class BrowserPlugin {
     this.enabled = true;
     this.bridge = null;
     this.pushTimer = undefined;
+    this.capabilities = new Set();
+    this.sequence = 0;
+    this.lastActivated = undefined;
+    this.launcherSwitch = undefined;
+    this.capturing = false;
   }
 
   get active() {
     return this.ready && this.enabled;
+  }
+
+  /** The launcher agreed to this optional capability on the current connection. */
+  has(capability) {
+    return this.ready && this.capabilities.has(capability);
+  }
+
+  /**
+   * A tab came to the front (`chrome.tabs.onActivated`, or its window got the focus): `item/activated` when the launcher
+   * agreed to `activeItem`. Never for an incognito tab, nor for the switching hover capture does; a tab the launcher just
+   * asked for is reported as its doing. Only the tab's id goes out.
+   */
+  activated(tab) {
+    if (!tab || tab.incognito || this.capturing || !this.active || !this.has('activeItem')) return;
+    const key = `${tab.windowId}:${tab.id}`;
+    if (key === this.lastActivated) return;
+    this.lastActivated = key;
+    const byLauncher = this.launcherSwitch?.id === tab.id && this.clock.now() - this.launcherSwitch.at < LAUNCHER_SWITCH_MS;
+    if (byLauncher) this.launcherSwitch = undefined;
+    const params = { version: 1, sequence: ++this.sequence, search: SEARCH_ID, item: String(tab.id), window: String(tab.windowId),
+      private: false, cause: byLauncher ? 'launcher' : 'user' };
+    if (this.has('identity') && this.api.profileKey?.()) params.profile = this.api.profileKey();
+    this.notify('item/activated', params);
+  }
+
+  /** The browser lost the focus to another app: the next activation is news again, even for the same tab. */
+  blurred() {
+    this.lastActivated = undefined;
   }
 
   /** A message from the port: the relay's own notices, or the launcher's JSON-RPC. */
@@ -161,6 +218,9 @@ export class BrowserPlugin {
       }));
       this.ready = true;
       this.enabled = result.enabled !== false;
+      this.capabilities = agreedCapabilities(result);
+      this.sequence = 0;
+      this.lastActivated = undefined;
       if (Array.isArray(result.warnings) && result.warnings.length) this.log(`launcher warnings: ${result.warnings.join('; ')}`);
       this.log(`connected to the launcher${this.enabled ? '' : ' (switched off there)'}`);
       if (this.enabled) await this.push();
@@ -171,6 +231,7 @@ export class BrowserPlugin {
 
   disconnected() {
     this.ready = false;
+    this.capabilities = new Set();
     for (const { reject } of this.pending.values()) reject(new RpcError(ERRORS.cancelled, 'disconnected'));
     this.pending.clear();
   }
@@ -245,7 +306,11 @@ export class BrowserPlugin {
     this.shots.retain((id) => open.has(id));
     this.notify('results/set', {
       search: SEARCH_ID,
-      items: items(windows, this.shots, { browser: this.api.browser, browserPid: this.bridge?.browserPid }),
+      items: items(windows, this.shots, {
+        browser: this.api.browser,
+        browserPid: this.bridge?.browserPid,
+        profile: this.has('identity') ? this.api.profileKey?.() : undefined,
+      }),
     });
   }
 
@@ -260,8 +325,9 @@ export class BrowserPlugin {
     const tab = await this.tabFor(item);
     if (action === 'switch') {
       // The launcher then focuses the tab's window through GlazeWM (focusWindow), switching workspace.
+      this.launcherSwitch = { id: tab.id, at: this.clock.now() };
       await this.api.activate(tab.id);
-      return {};
+      return this.has('focusAck') ? { outcome: 'focused' } : {};
     }
     if (action === 'close') {
       await this.api.close(tab.id);
@@ -300,6 +366,8 @@ export class BrowserPlugin {
     if (!front || !now || now.active || now.url !== tab.url || hoverRefusal(now, this.api.settings(), true)) return null;
     if (cancelled()) return null;
     let image = null;
+    // The switch there and back isn't the user's: no item/activated for either.
+    this.capturing = true;
     await this.api.activate(tab.id);
     try {
       await this.clock.sleep(HOVER_DRAW_MS);
@@ -312,6 +380,8 @@ export class BrowserPlugin {
       } catch (error) {
         this.log(`could not switch back: ${error.message}`);
       }
+      // The browser's activation events come after the switch; let them pass before listening again.
+      this.clock.setTimeout(() => { this.capturing = false; }, HOVER_DRAW_MS);
     }
     if (!image) return null;
     const shot = { image, capturedAt: this.clock.now(), url: tab.url };
