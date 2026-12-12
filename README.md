@@ -14,6 +14,9 @@ Settings › Search. The plugins need a GlazeLauncher with the plugin host (glaz
 | [`vscode/`](vscode/) | VS Code extension | Open tabs across all VS Code windows (prefix `{`), and recent folders and workspaces |
 | [`browser/`](browser/) | Edge and Chrome extension | Every open tab with its URL, exact switch and close, and tab pictures for the launcher's preview |
 
+Which other editors and terminals could get an adapter, and how (Visual Studio, Rider, Windows Terminal, …), is in
+[`docs/adapters.md`](docs/adapters.md): a decision record, nothing built yet.
+
 ## Layout
 
 One folder per plugin, each with its own README (what it does, how to build, test and install it) and its own build. A
