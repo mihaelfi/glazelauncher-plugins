@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "GlazeLauncher",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Lists your open tabs in GlazeLauncher and shows a picture of each tab in its preview.",
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6Y8nGZIVpAOCMt2zKyKGPdU/jXxc+cl27c4gQFUk3V411Bv3AAugOcge0lx7aYo7hTLchX++94R2PP3OXnv16e9JciDZsQZF7W9DJebjp7od9j6GT+Qr+n6h46MiqfhO+uYFoMrvo7JO/fWhwiVzm9R6rr6RNUpMwmWmPpE/5IM1Ba+EDQOoSTx8Zm4ZktPyUrwSHLVP7bPbxy/Kvi0sTK8rv/vvvI6rlcntLLjM0gjH+N/kvzKcPHkO2ihlnXCwI2I9sQHVlqcQ1nXA5isPUz+kQ1EGicfUa7BUFbWeBpt3xYjGt4fy9EWJkwLqWNTzqzfaicFT9upEml1JyGU+/wIDAQAB",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvGzUxvxw2EQz5lexP48jwm8vJLvdHjHfAGrCBqzQEm0w0HrnRMgSUk6HFNDwNVJHFV6FEVW8GdCLPS/UDZ0yl7weQrHUZWS3hbHi1sb6nYDaS2Q3ZxnU53ur1kBaI8hFGj1dGharLWaoboTRV4Jqx7yY5MpETH7ZwLETToeZ+0hIiVKyhpKzl6KPrhhU0wB79uoxLjmF5aMjADudajFuwShPMCUEpaMLf9cEHXLpUey/FaMVx0G3r+77DFE4eTMqlumI7umRcGTv6IXLnMiT0AoPDLJY2SyYYNSuZUel+4XW073rV8HSNhbQ7PWYueka2vEcS8BB/5O3o9tJO1an5QIDAQAB",
   "minimum_chrome_version": "116",
   "permissions": [
     "tabs",

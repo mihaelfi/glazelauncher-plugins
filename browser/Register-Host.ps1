@@ -29,7 +29,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $name = 'com.glazelauncher.browser'
-$extensionId = 'dbefjjpmfkaeoiojfjhlkgnhanbaijke'
+$extensionId = 'lhenimkiipbjidggiclmannedelekbgd'
 $hostExeName = 'GlazeBrowserHost.exe'
 $folder = Join-Path $env:LOCALAPPDATA 'GlazeLauncher\browser'
 $hostFolder = Join-Path $env:LOCALAPPDATA 'GlazeLauncher\browser-host'

@@ -4,6 +4,7 @@ out/
 
 # Keys and packages: never commit them (the browser extension's private key lives outside the repository).
 *.pem
+*.pem.dpapi
 *.crx
 *.zip
 .glazelauncher-keys/

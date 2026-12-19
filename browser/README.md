@@ -43,13 +43,19 @@ flowchart LR
 
 ## Install
 
+Version 0.3.0 has a new signing identity. When migrating an unpacked profile, record its
+settings and the previous extension folder. Disable the 0.2.0 copy, register the updated host
+and load the new folder. Verify tab search and activation before removing the old copy.
+Repeat for each profile. Managed installations need the new ID approved by IT.
+The public key travels with the source. Keep signing keys off installer media.
+
 The offline installer in glazewm-additions installs it. By hand:
 
 1. Register the host for your user (no administrator rights):
    `.\Register-Host.ps1 -HostExe "$env:USERPROFILE\.glzr\launcher\GlazeBrowserHost.exe"` (it copies the host to
    `browser-host\` and registers the copy).
 2. In Edge open `edge://extensions` (Chrome: `chrome://extensions`), switch on **Developer mode**, choose **Load
-   unpacked** and pick the `extension` folder. Its ID is `dbefjjpmfkaeoiojfjhlkgnhanbaijke` (pinned by the public key in
+   unpacked** and pick the `extension` folder. Its ID is `lhenimkiipbjidggiclmannedelekbgd` (pinned by the public key in
    `manifest.json`; the host only accepts that ID).
 3. Developer mode must stay on: Chrome switches unpacked extensions off without it. Edge asks at each start whether to
    turn developer-mode extensions off; answer no (keep them).
