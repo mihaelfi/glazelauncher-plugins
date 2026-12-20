@@ -127,6 +127,9 @@ function scheduleReconnect() {
   retryMs = Math.min(retryMs * 2, 30_000);
 }
 
+// The toolbar button has no popup: it opens the options.
+chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
+
 // A worker that the browser stopped wakes up for the alarm and reconnects.
 chrome.alarms.create('glazelauncher-keepalive', { periodInMinutes: 1 });
 chrome.alarms.onAlarm.addListener(() => connect());

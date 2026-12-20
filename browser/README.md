@@ -43,6 +43,9 @@ flowchart LR
 
 ## Install
 
+Version 0.3.1 adds the extension's icon (the launcher's tile) in the toolbar and on `edge://extensions`; clicking the
+toolbar button opens the options. Same ID as 0.3.0, so an unpacked copy only needs **Reload**.
+
 Version 0.3.0 has a new signing identity. When migrating an unpacked profile, record its
 settings and the previous extension folder. Disable the 0.2.0 copy, register the updated host
 and load the new folder. Verify tab search and activation before removing the old copy.
@@ -73,7 +76,8 @@ runs under Node's test runner (Node 20 or later):
 npm test
 ```
 
-`background.js` wires it to the `chrome.*` APIs; `options.html` is the options page. After changing a file, reload the
+`background.js` wires it to the `chrome.*` APIs; `options.html` is the options page. `icons/` holds the 16–128 px
+icons, the launcher's tile (drawn like the launcher's tray icon, `TrayIcon.RenderPng`). After changing a file, reload the
 extension in `edge://extensions`.
 
 ## Permissions
